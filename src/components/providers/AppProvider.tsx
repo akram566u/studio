@@ -273,24 +273,24 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   useEffect(() => {
+    // Check for admin session on initial load
+    if (sessionStorage.getItem('isAdmin') === 'true') {
+        setIsAdmin(true);
+        setLoading(false);
+        return; // Don't run Firebase auth if admin session exists
+    }
+
     let userUnsubscribe: Unsubscribe | undefined;
     const authUnsubscribe = onAuthStateChanged(auth, async (user) => {
       if (userUnsubscribe) userUnsubscribe(); // Unsubscribe from previous user listener
 
       if (user) {
-        if (user.email === ADMIN_EMAIL) {
-            setIsAdmin(true);
+        setIsAdmin(false);
+        if (user.emailVerified) {
+            userUnsubscribe = await fetchUserData(user);
+        } else {
             setCurrentUser(null);
             setLoading(false);
-        } else {
-            setIsAdmin(false);
-            if (user.emailVerified) {
-                userUnsubscribe = await fetchUserData(user);
-            } else {
-                // User is signed in but email is not verified
-                setCurrentUser(null);
-                setLoading(false);
-            }
         }
       } else {
         setCurrentUser(null);
@@ -398,8 +398,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const signIn = async (email: string, pass: string) => {
     try {
         if (email === ADMIN_EMAIL && pass === ADMIN_PASSWORD) {
-            // This is a bypass for the admin user, no firebase auth involved
             setIsAdmin(true);
+            sessionStorage.setItem('isAdmin', 'true');
             toast({ title: "Admin signed in successfully!" });
             return;
         }
@@ -537,8 +537,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   
   const signOut = async () => {
     try {
-      await firebaseSignOut(auth);
-      toast({ title: "Signed out successfully!" });
+        if(isAdmin) {
+            setIsAdmin(false);
+            sessionStorage.removeItem('isAdmin');
+        } else {
+            await firebaseSignOut(auth);
+        }
+        toast({ title: "Signed out successfully!" });
     } catch (error) {
       console.error("Sign out error:", error);
     }
@@ -2471,3 +2476,4 @@ const processRequest = async (transactionId: string, newStatus: 'approved' | 'de
     
 
     
+
